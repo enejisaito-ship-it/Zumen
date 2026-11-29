@@ -6,6 +6,7 @@ D 羽根の幅 (36±1.5)、H 頭部の高さ (19.1±1.5)、C 胴の高さ (10±1
 規格表のねじ先は標準でヘッダポイントだが、この図面では写真のような棒先 (先が細い円筒で、端の角を丸めた形) にする。
 棒先の径と長さは規格表に無いので、JIS B 1117 (棒先の六角穴付き止めねじ) の M10 の値に合わせて仮に決めた。
 羽根と胴の輪郭は規格表の図から読み取った略図で、寸法を入れていない部分は形だけ。
+呼び長さ 45 (品番なし) と、首下だけを 35 に変えた FUN-001 の 2 枚を 1 本で出す。
 """
 import math
 import os
@@ -32,8 +33,11 @@ W = {
     "rr": 1.0,                     # 棒先の端の角の丸み (仮)
 }
 TITLE = {"品番": "", "図番": "", "得意先": "", "尺度": "2/1", "材質": "", "表面処理": ""}
-NAME = "冷間蝶ボルト 棒先 W3/8×45"
-FILE = "冷間蝶ボルト_棒先_W3-8x45.pdf"
+# (品番, 首下の長さ, ファイル名)。品番があればファイル名は品番
+VARIANTS = [
+    ("", 45.0, "冷間蝶ボルト_棒先_W3-8x45.pdf"),
+    ("FUN-001", 35.0, "FUN-001.pdf"),
+]
 
 
 def fmt(v):
@@ -174,13 +178,15 @@ def draw(sh, w=W):
 
 
 def main(out):
-    sh = Sheet()
-    load_template(sh)
-    fill_title(sh, dict(TITLE, 品名=NAME))
-    draw(sh)
-    notes(sh, ["普通公差は JIS B 0405-m とする。"], y0=-14.0)
-    render(sh, os.path.join(out, FILE), NAME)
-    print("ok", FILE)
+    for code, length, file in VARIANTS:
+        name = f"冷間蝶ボルト 棒先 {W['thread']}×{fmt(length)}"
+        sh = Sheet()
+        load_template(sh)
+        fill_title(sh, dict(TITLE, 品番=code, 品名=name))
+        draw(sh, dict(W, L=length))
+        notes(sh, ["普通公差は JIS B 0405-m とする。"], y0=-14.0)
+        render(sh, os.path.join(out, file), name)
+        print("ok", file)
 
 
 if __name__ == "__main__":
