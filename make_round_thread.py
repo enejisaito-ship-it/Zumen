@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""丸ねじの六角ボルト φ16 × 首下 30 (ピッチ 4、5、6 の 3 種類) の図面を、株式会社カネコの A4 図面書式で PDF に出力する。
+"""丸ねじの六角ボルト φ16 × 首下 30 と専用の六角ナット (ピッチ 4、5、6 の各 3 種類) の図面を、株式会社カネコの A4 図面書式で PDF に出力する。
 
 ホームページからの問合せ (下水道マンホール内で使う、少ない回転数で脱着できるステンレスのボルト・ナット) から起こした。
 希望仕様: ねじ外径 φ16、ピッチ 4・5・6、1 条ねじ、六角頭、首下 30 程度、全ねじ、SUS304 または SUS316。
@@ -10,7 +10,12 @@
 六角頭は JIS B 1180 の M16 の値 (二面幅 24、頭部の高さ 10) を使った。
 ねじ先の面取りは谷の径まで (C = 0.5P)。座面側の不完全ねじ部は 2P 以下と仮に決めた。
 材質は SUS304 か SUS316 か決まっていないので、表題欄は空欄にした。
-1 本のスクリプトで 3 枚を出す。正面図と側面図は 2/1、ねじ山の詳細図はピッチごとに尺度を変える。
+ナットは六角ナット 1 種 (M16: 二面幅 24、高さ 13、片面取り) を元にした。正面図の上半分を断面にする。
+  めねじは DIN 405 と同じく山の頂と谷底にすきま 0.05P を取る (ボルトは基準山形のまま)。
+  谷の径 D4 = d + 0.1P、内径 D1 = d - P + 0.1P、谷底の丸み 0.22105P、山の頂の丸み 0.25597P。
+  この 2 つの半径は、フランクをボルトと同じ線のまま頂と谷を 0.05P ずらしたときに両方のフランクに接する半径 (計算で一致)。
+  両端の皿もみ φ17×120° は仮に決めた。
+1 本のスクリプトで 6 枚 (ボルト 3 枚、ナット 3 枚) を出す。正面図と側面図は 2/1、ねじ山の詳細図はピッチごとに尺度を変える。
 """
 import math
 import os
@@ -208,9 +213,10 @@ def draw(sh, p, M):
     # ---- 寸法
     top = Y0 + R + 8.0
     hdim(sh, P(0, 0)[0], P(k, 0)[0], top, P(0, s / 2)[1], P(k, e / 2)[1], fmt(k))
-    bot = Y0 - R - 15.0
+    bot = Y0 - R - 18.0
     hdim(sh, P(k, 0)[0], P(L, 0)[0], bot, P(k, -e / 2)[1], P(L, -(rd - ce))[1], fmt(LN))
-    leader(sh, *P(k + LN * 0.35, -rd), P(k, 0)[0] + 6.0, Y0 - R - 1.0, f"丸ねじ Rd{fmt(D)}×{fmt(p)}",
+    # 引出線は棚の左端から左上へ出す (棚の上の文字に線がかからないように)
+    leader(sh, *P(k + LN * 0.2, -rd), P(k + LN * 0.2, 0)[0] + 6.0, Y0 - R - 2.0, f"丸ねじ Rd{fmt(D)}×{fmt(p)}",
            sub="1条 右ねじ 全ねじ")
     leader(sh, *P(L - ce / 2, -(rd - ce / 2)), P(L, 0)[0] + 4.0, Y0 - S * rd - 7.0, f"C{fmt(ce)}")
 
@@ -221,13 +227,13 @@ def draw(sh, p, M):
     draw_detail(sh, p, M, cx, cy)
 
     # ---- 注記
-    lines = [
-        f"1. ねじ山は DIN 405 (丸ねじ) の基本山形をピッチ {fmt(p)} に当てはめた形とする。",
-        f"   フランク角 30°、ひっかかりの高さ h = 0.5P、山の頂と谷底の丸み R = 0.23851P。",
-        "2. ねじ部の寸法は基準寸法。公差は専用ナットと合わせて決める。",
-        f"3. 座面側の不完全ねじ部の長さは {fmt(2 * p)} (2P) 以下とする。",
-        "4. 普通公差は JIS B 0405-m とする。",
-    ]
+    notes(sh, [
+        f"1. 座面側の不完全ねじ部の長さは {fmt(2 * p)} (2P) 以下とする。",
+        "2. 普通公差は JIS B 0405-m とする。",
+    ])
+
+
+def notes(sh, lines):
     sh.text(-130.0, -12.0, "注記", 4.0)
     y = -18.5
     for t in lines:
@@ -235,14 +241,217 @@ def draw(sh, p, M):
         y -= 5.6
 
 
+# ---------------------------------------------------------------- 専用ナット (六角ナット 1 種を元にする)
+NUT_S = 24.0       # 二面幅 (1 種 M16)
+NUT_M = 13.0       # 高さ (1 種 M16)
+AC = 0.05          # 山の頂のすきま / ピッチ (DIN 405)。ナット側だけに取る
+R_CREST = 0.25597  # ナットの山の頂 (内径側) の丸み / ピッチ
+R_ROOT = 0.22105   # ナットの谷底 (谷の径側) の丸み / ピッチ
+CS_D = 17.0        # 両端の皿もみの径
+CS_A = 120.0       # 皿もみの角度
+
+
+def nut_name(p):
+    return f"丸ねじ六角ナット1種 Rd{fmt(D)}×{fmt(p)}"
+
+
+def nut_file(p):
+    return f"丸ねじ六角ナット1種_Rd{fmt(D)}x{fmt(p)}.pdf"
+
+
+def nut_labels(p):
+    return [f"φ{fmt(D + 2 * AC * p)} (谷の径)", f"φ{fmt(D - 0.5 * p)} (有効径)", f"φ{fmt(D - p + 2 * AC * p)} (内径)"]
+
+
+def nut_profile_y(x, p):
+    """ナットのねじ山の輪郭 (ナットの材料の下側の境目)。高さはボルトの谷底を 0 とする。
+    x = 0 がナットの谷底 (ボルトの山の頂と向き合う位置) の中心。フランクはボルトと同じ線。"""
+    h, ac = 0.5 * p, AC * p
+    r3, r2 = R_ROOT * p, R_CREST * p
+    u = (x + p / 2) % p - p / 2
+    a = abs(u)
+    yc3 = h + ac - r3                      # 谷底の円の中心
+    yc2 = ac + r2                          # 山の頂の円の中心 (x = p/2)
+    xt1 = r3 * math.cos(B15)
+    xt2 = p / 2 - r2 * math.cos(B15)
+    if a <= xt1:
+        return yc3 + math.sqrt(max(r3 * r3 - a * a, 0.0))
+    if a >= xt2:
+        b = p / 2 - a
+        return yc2 - math.sqrt(max(r2 * r2 - b * b, 0.0))
+    y1 = yc3 + r3 * math.sin(B15)
+    y2 = yc2 - r2 * math.sin(B15)
+    return y1 + (y2 - y1) * (a - xt1) / (xt2 - xt1)
+
+
+def hatch(sh, inside, xmin, xmax, ymin, ymax, step=2.0):
+    """inside(x, y) が真の範囲に 45° の細線の斜線を引く (用紙座標)。"""
+    c = xmin - (ymax - ymin)
+    while c < xmax:
+        seg = []
+        t = 0.0
+        while True:
+            x, y = c + t, ymin + t
+            if x > xmax or y > ymax:
+                break
+            if x >= xmin and inside(x, y):
+                seg.append((x, y))
+            else:
+                if len(seg) > 1:
+                    sh.line(*seg[0], *seg[-1], THIN)
+                seg = []
+            t += 0.05
+        if len(seg) > 1:
+            sh.line(*seg[0], *seg[-1], THIN)
+        c += step
+
+
+def in_poly(x, y, pts):
+    n, ins = len(pts), False
+    for i in range(n):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            ins = not ins
+    return ins
+
+
+def draw_nut_detail(sh, p, M, cx, cy):
+    """ナットのねじ山の詳細図。(cx, cy) は x = 0 (ナットの谷底の中心) でボルトの谷底の高さの位置。"""
+    h, ac = 0.5 * p, AC * p
+    r3, r2 = R_ROOT * p, R_CREST * p
+    x0, x1 = 0.0, 2.0 * p
+
+    def Q(x, y):
+        return cx + M * x, cy + M * y
+
+    n = 400
+    xs = [x0 + (x1 - x0) * i / n for i in range(n + 1)]
+    poly(sh, [Q(x, nut_profile_y(x, p)) for x in xs])
+    ytop = h + ac + 0.18 * p
+    for x in (x0, x1):
+        sh.line(*Q(x, nut_profile_y(x, p)), *Q(x, ytop), THIN, 2)
+    hatch(sh, lambda X, Y: (cx + M * x0 < X < cx + M * x1
+                            and (Y - cy) / M > nut_profile_y((X - cx) / M, p) + 0.02 * p
+                            and (Y - cy) / M < ytop),
+          Q(x0, 0)[0], Q(x1, 0)[0], Q(0, ac)[1], Q(0, ytop)[1])
+    # 谷の径・有効径・内径の線
+    xr = x1 + 0.08 * p
+    for y, style in ((h + ac, 1), (h / 2, 6), (ac, 1)):
+        sh.line(*Q(x0 - 0.05 * p, y), *Q(xr, y), THIN, style)
+    lab_x = Q(xr, 0)[0] + 1.5
+    for y, t in zip((h + ac, h / 2, ac), nut_labels(p)):
+        sh.text(lab_x, Q(0, y)[1] - 1.5, t, 3.5)
+    # ひっかかりの高さ (内径から谷の径まで)
+    xv = Q(x0, 0)[0] - 6.0
+    for y in (ac, h + ac):
+        sh.line(Q(x0, 0)[0] - 1.0, Q(0, y)[1], xv - 1.5, Q(0, y)[1])
+    sh.line(xv, Q(0, ac)[1], xv, Q(0, h + ac)[1])
+    arrow(sh, xv, Q(0, ac)[1], 0, -1)
+    arrow(sh, xv, Q(0, h + ac)[1], 0, 1)
+    sh.text(xv - 1.0, Q(0, ac + h / 2)[1], f"h = {fmt(h)}", 4.0, ang=90, align="C")
+    # ピッチ (山の頂の中心から次の山の頂の中心まで。下に書く)
+    yb = Q(0, ac)[1] - 16.0
+    for x in (0.5 * p, 1.5 * p):
+        sh.line(*Q(x, ac - 0.08 * p), Q(x, 0)[0], yb - 1.5, THIN, 6)
+    hdim(sh, Q(0.5 * p, 0)[0], Q(1.5 * p, 0)[0], yb, yb, yb, f"P = {fmt(p)}")
+    # 丸み
+    yl = Q(0, ac)[1] - 7.0
+    a = math.radians(30)
+    leader(sh, *Q(0.5 * p - r2 * math.sin(a), ac + r2 - r2 * math.cos(a)),
+           Q(0.25 * p, 0)[0], yl, f"R{fmt(r2)}", 4.0, side="L")
+    a = math.radians(20)
+    leader(sh, *Q(p + r3 * math.sin(a), h + ac - r3 + r3 * math.cos(a)),
+           Q(1.05 * p, 0)[0], yl, f"R{fmt(r3)}", 4.0)
+    # フランク角 30° (ナットの谷をはさむ 2 本のフランクを延ばした交点で示す。交点は谷底より上)
+    yc3 = h + ac - r3
+    ax, ay = Q(p, yc3 + r3 / math.sin(B15))
+    for sg in (-1, 1):
+        sh.line(ax, ay, *Q(p + sg * r3 * math.cos(B15), yc3 + r3 * math.sin(B15)), THIN)
+    ra = 0.5 * (r3 / math.sin(B15) - r3) * M
+    sh.arc(ax, ay, ra, 255, 285, THIN)
+    for ang, sgn in ((255, -1), (285, 1)):
+        t = math.radians(ang)
+        arrow(sh, ax + ra * math.cos(t), ay + ra * math.sin(t), -math.sin(t) * sgn, math.cos(t) * sgn)
+    sh.text(ax + ra * 0.3 + 2.0, ay - ra * 0.96 + 0.5, "30°", 4.0)
+    return Q
+
+
+def draw_nut(sh, p, M):
+    h, ac = 0.5 * p, AC * p
+    s, m = NUT_S, NUT_M
+    e = s / math.cos(math.radians(30))
+    ch = (e / 2 - s / 2) * math.tan(math.radians(30))
+    r1 = (D - p + 2 * ac) / 2               # 内径
+    r4 = (D + 2 * ac) / 2                   # 谷の径
+    rc = CS_D / 2
+    ta = math.tan(math.radians(CS_A / 2))
+    dc = (rc - r1) / ta                     # 皿もみの深さ
+    d4 = (rc - r4) / ta                     # 皿もみが谷の径と交わる深さ
+    Y0 = 50.0
+    HX = -112.0
+    X0 = HX + S * e / 2 + 18.0
+
+    def P(x, y):
+        return X0 + S * x, Y0 + S * y
+
+    # ---- 正面図 (上半分を断面、下半分を外形。面取りは左 (側面図の側) だけ)
+    sec = [P(0, rc), P(0, s / 2), P(ch, e / 2), P(m, e / 2), P(m, rc), P(m - dc, r1), P(dc, r1)]
+    hatch(sh, lambda X, Y: in_poly(X, Y, sec), P(0, 0)[0], P(m, 0)[0], P(0, r1)[1], P(0, e / 2)[1])
+    poly(sh, sec + [sec[0]])
+    sh.line(*P(d4, r4), *P(m - d4, r4), THIN)                       # 谷の径 (細線)
+    sh.line(*P(0, -s / 2), *P(ch, -e / 2), THICK)
+    sh.line(*P(ch, -e / 2), *P(m, -e / 2), THICK)
+    sh.line(*P(ch, -e / 4), *P(m, -e / 4), THICK)
+    curve3(sh, P, (ch, -e / 4), (0, -s / 2 * math.sin(math.radians(60))), (ch, -e / 2))
+    # 中央の面の面取りの線 (x = ch (y / (e/4))^2 の下半分)
+    poly(sh, [P(ch * (y / (e / 4)) ** 2, y) for y in [-e / 4 * i / 16 for i in range(16, -1, -1)]])
+    sh.line(*P(0, -s / 2), *P(0, 0), THICK)
+    sh.line(*P(m, -e / 2), *P(m, 0), THICK)
+    sh.line(*P(-1, 0), *P(m + 1, 0), THIN, 6)
+    # 詳細 B の範囲
+    bx, by = P(m * 0.5, (r1 + r4) / 2)
+    sh.circle(bx, by, 7.0, THIN)
+    sh.text(bx, Y0 + 1.5, "B", 5.0, align="C")
+
+    # ---- 面取りの側から見た図 (左)
+    R = S * e / 2
+    pts = [(HX + R * math.cos(math.radians(90 + 60 * i)), Y0 + R * math.sin(math.radians(90 + 60 * i)))
+           for i in range(7)]
+    poly(sh, pts)
+    sh.circle(HX, Y0, S * s / 2, THICK)                             # 面取りの円
+    sh.circle(HX, Y0, S * rc, THICK)                                # 皿もみ
+    sh.circle(HX, Y0, S * r1, THICK)                                # 内径
+    sh.arc(HX, Y0, S * r4, 0, 270, THIN)                            # 谷の径 (3/4 の円)
+    sh.line(HX - R - 3, Y0, HX + R + 3, Y0, THIN, 6)
+    sh.line(HX, Y0 - R - 3, HX, Y0 + R + 3, THIN, 6)
+    hdim(sh, HX - S * s / 2, HX + S * s / 2, Y0 - R - 8.0, Y0 - S * e / 4, Y0 - S * e / 4, fmt(s))
+
+    # ---- 寸法
+    top = Y0 + R + 8.0
+    hdim(sh, P(0, 0)[0], P(m, 0)[0], top, P(0, s / 2)[1], P(m, e / 2)[1], fmt(m))
+    leader(sh, *P(m * 0.75, r1), P(m, 0)[0] + 10.0, Y0 + R - 4.0, f"丸ねじ Rd{fmt(D)}×{fmt(p)}",
+           sub="1条 右ねじ")
+    leader(sh, *P(m - dc / 2, (rc + r1) / 2), P(m, 0)[0] + 10.0, Y0 - 6.0, f"φ{fmt(CS_D)}×{fmt(CS_A)}°",
+           sub="両面")
+
+    # ---- 詳細 B (ねじ山)
+    cx = 136.0 - max(text_width(t, 3.5, 0.5) for t in nut_labels(p)) - 1.5 - 2.08 * p * M
+    cy = 80.0 - 1.183 * p * M
+    sh.text(cx + p * M, cy + (h + ac + 0.633 * p) * M + 6.0, f"詳細 B ({fmt(M)}/1)", 4.5, align="C")
+    draw_nut_detail(sh, p, M, cx, cy)
+
+    notes(sh, ["1. 普通公差は JIS B 0405-m とする。"])
+
+
 def main(out):
     for p, M in PITCHES:
-        sh = Sheet()
-        load_template(sh)
-        fill_title(sh, dict(TITLE, 品名=name(p)))
-        draw(sh, p, M)
-        render(sh, os.path.join(out, file_name(p)), name(p))
-        print("ok", file_name(p))
+        for nm, fn, func in ((name(p), file_name(p), draw), (nut_name(p), nut_file(p), draw_nut)):
+            sh = Sheet()
+            load_template(sh)
+            fill_title(sh, dict(TITLE, 品名=nm))
+            func(sh, p, M)
+            render(sh, os.path.join(out, fn), nm)
+            print("ok", fn)
 
 
 if __name__ == "__main__":
