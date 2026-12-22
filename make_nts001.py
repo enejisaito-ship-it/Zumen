@@ -7,7 +7,9 @@
 
 カタログの寸法表から読んだ値 (De9 = 4.5 の行): A 7、B 2.5、C 1.6、E 3、T 5。
 L 10 (フリー指定タイプの公差 ±0.05)、F 5、ねじ M3×0.5 (図面への手書き「M3-0.5P」)。
-段部の径 φ4.5 e9 (-0.020/-0.050)。表面粗さは段部の外周 1.6 (研削)、頭部の座面と段部のねじ側の端面 6.3。
+段部の径 φ4.5 e9。許容差は指示で 1/100 の桁まで (-0.02/-0.05)。
+表面粗さは頭部の座面と段部のねじ側の端面 Ra6.3 (段部の外周の Ra1.6 研削は指示で削除)。
+ねじの始まりは、カタログ図と同じく、ねじの逃げから 45° の面取りで山の径に上がる形にし、面取りの両端に縦線を引く。
 首下の逃げ (詳細 A): カタログの詳細図の形をなぞり、幅 2.5 以下、T (φ5) 以下を記入した。
 寸法の無い形 (頭部の面取り、ねじの逃げ、ねじ先の面取り、詳細 A の溝の大きさ) は図の形だけ。
 """
@@ -26,7 +28,7 @@ E = 3.0         # 頭部の高さ
 B = 2.5         # 六角穴の二面幅
 C = 1.6         # 六角穴の深さ
 DS = 4.5        # 段部の径 (e9)
-DS_TOL = ("-0.020", "-0.050")
+DS_TOL = ("-0.02", "-0.05")
 L = 10.0        # 段部の長さ (±0.05)
 F = 5.0         # ねじ部の長さ
 D = 3.0         # ねじの呼び径
@@ -35,7 +37,7 @@ T = 5.0         # 首下の逃げの最大径 (カタログの T)
 W = 2.5         # 首下の逃げの最大幅
 # 寸法の無い形 (図の線用)
 CH = 0.3        # 頭部上面の面取り
-DN, LN = 2.4, 0.5   # ねじの逃げの径と長さ
+DN, LN = 2.3, 0.5   # ねじの逃げの径と長さ
 CE = 0.3        # ねじ先の面取り
 D1 = 2.46       # ねじの谷の径
 S = 5.0         # 尺度 5/1
@@ -69,7 +71,8 @@ def clip(cx, cy, rc, x1, y1, x2, y2):
 def draw(sh):
     rA, rs, rd, r1, rn = A / 2, DS / 2, D / 2, D1 / 2, DN / 2
     xs, xt = E, E + L                     # 段部の始まり、段部の端面
-    xn = xt + LN                          # ねじの始まり
+    xn = xt + LN                          # ねじの始まり (面取りの始まり)
+    xc = xn + (rd - rn)                   # ねじの始まりの面取り (45°) の終わり
     xe = xt + F                           # ねじ先
     e = B / math.cos(math.radians(30))    # 六角穴の対角距離
     tp = C + (e / 2) / math.tan(math.radians(59))   # 六角穴の底 (ドリル先 118°)
@@ -83,12 +86,14 @@ def draw(sh):
         return X0 + S * x, Y0 + S * y
 
     # ---- 正面図 (頭部を左)
-    prof = [(0, rA - CH), (CH, rA), (E, rA), (E, rs), (xt, rs), (xt, rn), (xn, rn), (xn, rd),
+    prof = [(0, rA - CH), (CH, rA), (E, rA), (E, rs), (xt, rs), (xt, rn), (xn, rn), (xc, rd),
             (xe - CE, rd), (xe, rd - CE)]
     for sg in (1, -1):
         for (xa, ya), (xb, yb) in zip(prof, prof[1:]):
             sh.line(*P(xa, sg * ya), *P(xb, sg * yb), THICK)
-        sh.line(*P(xn, sg * r1), *P(xe - CE, sg * r1), THIN)        # ねじの谷の径 (細線)
+        sh.line(*P(xc, sg * r1), *P(xe - CE, sg * r1), THIN)        # ねじの谷の径 (細線)
+    sh.line(*P(xn, -rn), *P(xn, rn), THICK)                         # ねじの逃げと面取りの境
+    sh.line(*P(xc, -rd), *P(xc, rd), THICK)                         # 面取りとねじ山の境
     sh.line(*P(0, -(rA - CH)), *P(0, rA - CH), THICK)               # 頭部上面
     sh.line(*P(CH, -rA), *P(CH, rA), THICK)                         # 面取りの境
     sh.line(*P(xe, -(rd - CE)), *P(xe, rd - CE), THICK)             # ねじ先
@@ -129,7 +134,6 @@ def draw(sh):
     tol_text(sh, xv - 1.0, Y0 - 11.0, f"φ{fmt(DS)}e9", *DS_TOL)
     leader(sh, *P(xn + 2.5, rd), P(xn, 0)[0] + 2.0, Y0 + S * rA - 3.0, f"M{fmt(D)}×{fmt(P_)}")
     # 表面粗さ (引出線で面を指す)
-    leader(sh, *P(xs + L * 0.3, rs), P(xs, 0)[0] + 6.0, Y0 + S * rA + 1.0, "Ra1.6 研削", size=3.5)
     leader(sh, *P(E, -(rs + rA) / 2), P(E, 0)[0] + 7.0, Y0 - S * rA + 0.5, "Ra6.3", size=3.5)
     leader(sh, *P(xt, -(rs + rn) / 2), P(xt, 0)[0] + 5.0, Y0 - S * rs - 6.0, "Ra6.3", size=3.5)
 
