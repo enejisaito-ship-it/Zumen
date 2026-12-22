@@ -7,8 +7,9 @@
 
 カタログの寸法表から読んだ値 (De9 = 4.5 の行): A 7、B 2.5、C 1.6、E 3、T 5。
 L 10 (フリー指定タイプの公差 ±0.05)、F 5、ねじ M3×0.5 (図面への手書き「M3-0.5P」)。
-段部の径 φ4.5 e9。許容差は指示で 1/100 の桁まで (-0.02/-0.05)。
-表面粗さは頭部の座面と段部のねじ側の端面 Ra6.3 (段部の外周の Ra1.6 研削は指示で削除)。
+段部の径 φ4.5。許容差は指示で 1/100 の桁まで (-0.02/-0.05、カタログの e9)。はめあい記号 e9 は指示で記入しない。
+表面粗さ (Ra) は指示で記入しない。
+段の端面 (φ7 と φ4.5、φ4.5 とねじの逃げ) は、端面全体を 1 本の縦線で引く。
 ねじの始まりは、カタログ図と同じく、ねじの逃げから 45° の面取りで山の径に上がる形にし、面取りの両端に縦線を引く。
 首下の逃げ (詳細 A): カタログの詳細図の形をなぞり、幅 2.5 以下、T (φ5) 以下を記入した。
 寸法の無い形 (頭部の面取り、ねじの逃げ、ねじ先の面取り、詳細 A の溝の大きさ) は図の形だけ。
@@ -19,7 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kaneko import (Sheet, arrow, hdim, leader, load_template, fill_title, render,  # noqa: E402
-                    tol_text, vdim)
+                    text_width, tol_text)
 from make_txst import notes  # noqa: E402
 
 THICK, THIN = 6, 1
@@ -27,7 +28,7 @@ A = 7.0         # 頭部の径
 E = 3.0         # 頭部の高さ
 B = 2.5         # 六角穴の二面幅
 C = 1.6         # 六角穴の深さ
-DS = 4.5        # 段部の径 (e9)
+DS = 4.5        # 段部の径
 DS_TOL = ("-0.02", "-0.05")
 L = 10.0        # 段部の長さ (±0.05)
 F = 5.0         # ねじ部の長さ
@@ -92,6 +93,8 @@ def draw(sh):
         for (xa, ya), (xb, yb) in zip(prof, prof[1:]):
             sh.line(*P(xa, sg * ya), *P(xb, sg * yb), THICK)
         sh.line(*P(xc, sg * r1), *P(xe - CE, sg * r1), THIN)        # ねじの谷の径 (細線)
+    sh.line(*P(xs, -rA), *P(xs, rA), THICK)                         # 頭部の座面 (φ7 と φ4.5 の段)
+    sh.line(*P(xt, -rs), *P(xt, rs), THICK)                         # 段部の端面 (φ4.5 とねじの逃げの段)
     sh.line(*P(xn, -rn), *P(xn, rn), THICK)                         # ねじの逃げと面取りの境
     sh.line(*P(xc, -rd), *P(xc, rd), THICK)                         # 面取りとねじ山の境
     sh.line(*P(0, -(rA - CH)), *P(0, rA - CH), THICK)               # 頭部上面
@@ -105,7 +108,7 @@ def draw(sh):
     # 詳細 A の範囲
     ax, ay = P(E, -rs)
     sh.circle(ax, ay, 4.0, THIN)
-    leader(sh, ax - 2.8, ay - 2.8, ax - 7.0, ay - 9.5, "A", size=4.0, side="L")
+    leader(sh, ax + 2.8, ay - 2.8, ax + 7.0, ay - 8.5, "A", size=4.0, side="R")
 
     # ---- 頭部側から見た図 (第三角法: 左側面図を左に置く)
     sh.circle(HX, Y0, S * rA, THICK)
@@ -125,17 +128,17 @@ def draw(sh):
     hdim(sh, P(xt, 0)[0], P(xe, 0)[0], top, P(xt, rs)[1], P(xe, rd - CE)[1], fmt(F))
     bot = Y0 - S * rA - 8.0
     hdim(sh, P(0, 0)[0], P(xe, 0)[0], bot, P(0, -(rA - CH))[1], P(xe, -(rd - CE))[1], f"({fmt(xe)})")
-    xv = P(xe, 0)[0] + 9.0                                          # 段部の径 (ねじ先の右に出す)
+    xv = P(xe, 0)[0] + 12.0                                         # 段部の径 (ねじ先の右に出す)
     for sg in (1, -1):
         sh.line(P(xt, 0)[0] + 1.0, P(0, sg * rs)[1], xv + 1.5, P(0, sg * rs)[1], THIN)
     sh.line(xv, P(0, -rs)[1], xv, P(0, rs)[1], THIN)
     arrow(sh, xv, P(0, -rs)[1], 0, -1)
     arrow(sh, xv, P(0, rs)[1], 0, 1)
-    tol_text(sh, xv - 1.0, Y0 - 11.0, f"φ{fmt(DS)}e9", *DS_TOL)
+    main = f"φ{fmt(DS)}"                        # 数値と許容差は寸法補助線の間に収め、線と重ねない
+    wt = text_width(main, 4.5, 0.5) + 0.8 + max(text_width(t, 3.0, 0.5) for t in DS_TOL)
+    assert wt < S * DS - 0.5, wt
+    tol_text(sh, xv - 1.0, Y0 - wt / 2, main, *DS_TOL)
     leader(sh, *P(xn + 2.5, rd), P(xn, 0)[0] + 2.0, Y0 + S * rA - 3.0, f"M{fmt(D)}×{fmt(P_)}")
-    # 表面粗さ (引出線で面を指す)
-    leader(sh, *P(E, -(rs + rA) / 2), P(E, 0)[0] + 7.0, Y0 - S * rA + 0.5, "Ra6.3", size=3.5)
-    leader(sh, *P(xt, -(rs + rn) / 2), P(xt, 0)[0] + 5.0, Y0 - S * rs - 6.0, "Ra6.3", size=3.5)
 
     # ---- 寸法 (頭部側から見た図)
     xs6 = S * B / 2
@@ -146,8 +149,8 @@ def draw(sh):
     hdim(sh, HX - S * rA, HX + S * rA, Y0 - S * rA - 8.0, Y0, Y0, f"φ{fmt(A)}")
 
     # ---- 詳細 A (首下の逃げ。カタログの詳細図の形。段部の下側を描く)
-    cx, cy, rc = 2.0, -12.0, 18.0
-    u0, v0 = 0.5, -2.35
+    cx, cy, rc = 2.0, -17.0, 22.0
+    u0, v0 = 0.5, -2.75
 
     def Q(u, v):
         return cx + M * (u - u0), cy + M * (v - v0)
@@ -160,16 +163,16 @@ def draw(sh):
     sh.circle(cx, cy, rc, THIN)
     vb = -rs - 0.04                                                 # 座面と溝の境 (形だけ)
     vg = -rs + 0.15                                                 # 溝の底 (形だけ)
-    ug1, ug2 = 0.5, 1.0                                             # 溝の底の終わり、溝の終わり (形だけ)
-    cl(0, -4.0, 0, vb)                                              # 頭部の座面
-    groove = [(0.22 - 0.22 * math.cos(math.radians(90 * i / 10)),
+    ug1, ug2 = 0.5, 1.0                                             # 溝の底、溝の終わり (形だけ)
+    cl(-2.0, -rA, 0, -rA)                                           # 頭部の外周 (φ7)
+    cl(0, -rA, 0, 0.0)                                              # 頭部の座面 (端面全体を 1 本で引く)
+    groove = [(ug1 - ug1 * math.cos(math.radians(90 * i / 10)),
                vb + (vg - vb) * math.sin(math.radians(90 * i / 10))) for i in range(11)]
-    groove += [(ug1, vg), (ug2, -rs)]
+    groove += [(ug2, -rs)]
     for (ua, va), (ub, vb2) in zip(groove, groove[1:]):
         cl(ua, va, ub, vb2)
     cl(ug2, -rs, 3.0, -rs)                                          # 段部の外周
-    cl(0.22, vg, 0.22, 0.0, THIN)                                   # 溝の境 (外から見た線)
-    cl(ug1, vg, ug1, 0.0, THIN)
+    cl(ug1, vg, ug1, 0.0)                                           # 溝の境 (外から見た線)
     cl(ug2, -rs, ug2, 0.0)
     # T: 首下の逃げの最大径 (円の外まで線を出し、上から矢印を当てる)
     yT = Q(0, -T / 2)[1]
@@ -182,7 +185,7 @@ def draw(sh):
     # 幅 2.5 以下
     yb = cy - rc - 5.0
     x1, x2 = Q(0, 0)[0], Q(ug2, 0)[0]
-    sh.line(x1, Q(0, -4.0)[1] if False else cy - math.sqrt(rc ** 2 - (x1 - cx) ** 2), x1, yb - 1.5, THIN)
+    sh.line(x1, cy - math.sqrt(rc ** 2 - (x1 - cx) ** 2), x1, yb - 1.5, THIN)
     sh.line(x2, cy - math.sqrt(rc ** 2 - (x2 - cx) ** 2), x2, yb - 1.5, THIN)
     sh.line(x1 - 16.0, yb, x2 + 6.0, yb, THIN)
     arrow(sh, x1, yb, 1, 0)
