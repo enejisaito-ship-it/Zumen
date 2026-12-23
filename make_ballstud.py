@@ -14,7 +14,7 @@
 - 案2の円筒は球の中心から先端まで (長さ 4.5)。首側の半球と首の形は元図のまま。
 - マイナス溝は幅 1.6 × 深さ 2 (元図に指定がないので決めた値)。
 - 案3・案4: 案1・案2 からマイナス溝をなくし、φ11 と φ10 のつばを二面幅 10 の六角形にした
-  (「φ10 の部分」は座面側のつばと解釈。先端の円筒は変えない)。
+  さらに後の指示で、先端の円筒も二面幅 10 の六角形にした (案4 の半球 Sφ10 は丸のまま)。
   六角は対角 11.5 の角を残し、両端を 30° 面取り。二面幅の公差は元の小判の 0/-0.1 を引き継いだ。
   丸棒 φ11 からは作れないので、材料は二面幅 10 の六角引抜棒とした。
 """
@@ -108,14 +108,20 @@ def draw_front(sh, Y0, plan):
     (fx, fy), (ftx, fty) = fillet(-9.0)               # 座面側の R2
     if base == 1:
         (bx, by), (btx, bty) = fillet(XC1 + 2.0)
-        both([(TIP, RS), (XC1, RS), (XC1, by)])
+        if hexed:
+            hex_part(sh, P, TIP, XC1)                 # 先端の六角
+        else:
+            both([(TIP, RS), (XC1, RS), (XC1, by)])
         face(XC1, RS)
         both(arc_pts(bx, by, 2.0, 180, 275))
     else:
         (bx, by), (btx, bty) = (-12.664, 4.412), (-12.49, 2.42)     # 元図の R2
         jx, jy = C + RS * (bx - C) / 7.0, RS * by / 7.0             # 球と R2 の接点
         a_j = math.degrees(math.atan2(jy, jx - C))
-        both([(TIP, RS), (C, RS)])
+        if hexed:
+            hex_part(sh, P, TIP, C)                   # 先端の六角
+        else:
+            both([(TIP, RS), (C, RS)])
         both(arc_pts(C, 0.0, RS, 90, a_j))
         face(C, RS)                                   # 円筒と半球の境
         face(jx, jy)
@@ -182,7 +188,7 @@ def draw_end(sh, Y0):
 
 
 def draw_end_hex(sh, Y0):
-    """先端側から見た図 (案3・4)。六角と、内側の φ10 (先端の円筒と面取りの円)。"""
+    """先端側から見た図 (案3・4)。六角と、内側の φ10 (面取りの円)。"""
     r, h = S * RE, S * HS / 2
     pts = [(HX + r * math.cos(math.radians(a)), Y0 + r * math.sin(math.radians(a)))
            for a in range(30, 391, 60)]
@@ -234,15 +240,16 @@ def dims(sh, P, Y0, plan):
     for sg in (1, -1):
         sh.line(*P(-8.826, sg * 2.741), *P(-7.0, sg * r58))     # テーパの延長
     vdim(sh, Y0 - S * r58, Y0 + S * r58, xl - 6.0, P(-7.0, 0)[0], P(-7.0, 0)[0], "φ5.8", FS)
-    x = xl - 16.0
-    for sg in (1, -1):
-        sh.line(xl - 1.0, Y0 + sg * S * RS, x - 1.5, Y0 + sg * S * RS)
-    sh.line(x, Y0 - S * RS, x, Y0 + S * RS)
-    arrow(sh, x, Y0 - S * RS, 0, -1)
-    arrow(sh, x, Y0 + S * RS, 0, 1)
-    main = f"φ{2 * RS:g}"
-    w = text_width(main, FS, 0.5) + 0.8 + text_width("-0.1", 2.5, 0.5)
-    tol_text(sh, x - 1.0, Y0 - w / 2, main, "0", "-0.1", FS, 2.5)
+    if not hexed:                                                 # 六角は二面幅で指示する
+        x = xl - 16.0
+        for sg in (1, -1):
+            sh.line(xl - 1.0, Y0 + sg * S * RS, x - 1.5, Y0 + sg * S * RS)
+        sh.line(x, Y0 - S * RS, x, Y0 + S * RS)
+        arrow(sh, x, Y0 - S * RS, 0, -1)
+        arrow(sh, x, Y0 + S * RS, 0, 1)
+        main = f"φ{2 * RS:g}"
+        w = text_width(main, FS, 0.5) + 0.8 + text_width("-0.1", 2.5, 0.5)
+        tol_text(sh, x - 1.0, Y0 - w / 2, main, "0", "-0.1", FS, 2.5)
     leader(sh, *P(-10.5, taper_r(-10.5)), P(-13.2, 0)[0], Y0 + 13.5, "片側5°", size=FS)
 
     # 右側: ねじと径
@@ -258,15 +265,15 @@ def dims(sh, P, Y0, plan):
 
     # 下側の引出線
     yb = Y0 - 22.0
-    leader(sh, *P(-8.0, -3.0), P(-12.0, 0)[0], yb + 2.0, "2×R2", size=FS, side="L")
-    edge = "4×30°面取り" if hexed else "3×R0.5"
+    leader(sh, *P(-8.0, -3.0), P(-9.5 if hexed else -12.0, 0)[0], yb + 2.0, "2×R2", size=FS, side="L")
+    edge = "6×30°面取り" if hexed else "3×R0.5"
     tx, ty = P(-7.0 + chamfer(5.4), -5.4) if hexed else P(-6.85, -5.35)
     leader(sh, tx, ty, P(-7.5, 0)[0], yb - (3.2 if hexed else 2.0), edge, size=FS, side="L")
     leader(sh, *P(-3.25, -3.0), P(-1.0, 0)[0], yb, "φ6 (隅 2×R任意)", size=FS, side="R")
     if base == 2:
         a = math.radians(298)
         tx, ty = P(C + RS * math.cos(a), RS * math.sin(a))
-        ex, ey = P(-19.5, 0)[0], yb
+        ex, ey = P(-19.5, 0)[0], yb - (2.0 if hexed else 0.0)
         label = "Sφ10"
         w = text_width(label, FS, 0.5)
         wt = text_width("-0.1", 2.5, 0.5)
@@ -295,6 +302,8 @@ def draw(sh, plans):
                            "4. 指示なき公差は JIS B 0405-m", "   (普通公差中級) による。",
                            "5. 表面粗さは Ra3.2 とする。", material]):
         sh.text(x + 1.0, y - 6.0 - 4.8 * i, s, 3.0)
+    if plans[0] >= 3:
+        sh.text(x + 1.0, y - 6.0 - 4.8 * 8, "7. 六角部3か所は同じ二面幅とする。", 3.0)
 
 
 def main(out):
