@@ -167,46 +167,48 @@ def fill_title(sheet, f):
 
 # ---------------------------------------------------------------- PDF 出力
 def render(sheet, path, title):
+    """sheet に Sheet のリストを渡すと、順に 1 ページずつ出す。"""
     c = canvas.Canvas(path, pagesize=landscape(A4))
     c.setTitle(title)
-    c.scale(mm, mm)
-    c.translate(297 / 2, 210 / 2)      # JWW の原点 = 用紙中心
-    c.setLineCap(0)
-    c.setLineJoin(1)
-    for kind, data, pen, style in sheet.items:
-        c.setStrokeColorRGB(0, 0, 0)
-        c.setFillColorRGB(0, 0, 0)
-        if kind == "text":
-            x, y, s, size, sp, ang = data
-            c.saveState()
-            c.translate(x, y)
-            c.rotate(ang)
-            c.setFont(FONT, size)
-            u = 0.0
-            for i, ch in enumerate(s):
-                c.drawString(u, size * 0.12, ch)
-                u += (size if is_full(ch) else size / 2) + (sp if is_full(ch) else sp / 2)
-            c.restoreState()
-            continue
-        if kind in ("solid", "fill"):
-            pts = data if kind == "solid" else data[0]
-            if kind == "fill":
-                c.setFillGray(data[1])
-            p = c.beginPath()
-            p.moveTo(*pts[0])
-            for q in pts[1:]:
-                p.lineTo(*q)
-            p.close()
-            c.drawPath(p, stroke=0, fill=1)
-            continue
-        c.setLineWidth(PEN_WIDTH.get(pen, 0.25))
-        c.setDash(PEN_DASH.get(style) or [])
-        if kind == "line":
-            c.line(*data)
-        elif kind == "arc":
-            cx, cy, r, a0, a1 = data
-            c.arc(cx - r, cy - r, cx + r, cy + r, startAng=a0, extent=a1 - a0)
-    c.showPage()
+    for page in (sheet if isinstance(sheet, list) else [sheet]):
+        c.scale(mm, mm)
+        c.translate(297 / 2, 210 / 2)      # JWW の原点 = 用紙中心
+        c.setLineCap(0)
+        c.setLineJoin(1)
+        for kind, data, pen, style in page.items:
+            c.setStrokeColorRGB(0, 0, 0)
+            c.setFillColorRGB(0, 0, 0)
+            if kind == "text":
+                x, y, s, size, sp, ang = data
+                c.saveState()
+                c.translate(x, y)
+                c.rotate(ang)
+                c.setFont(FONT, size)
+                u = 0.0
+                for i, ch in enumerate(s):
+                    c.drawString(u, size * 0.12, ch)
+                    u += (size if is_full(ch) else size / 2) + (sp if is_full(ch) else sp / 2)
+                c.restoreState()
+                continue
+            if kind in ("solid", "fill"):
+                pts = data if kind == "solid" else data[0]
+                if kind == "fill":
+                    c.setFillGray(data[1])
+                p = c.beginPath()
+                p.moveTo(*pts[0])
+                for q in pts[1:]:
+                    p.lineTo(*q)
+                p.close()
+                c.drawPath(p, stroke=0, fill=1)
+                continue
+            c.setLineWidth(PEN_WIDTH.get(pen, 0.25))
+            c.setDash(PEN_DASH.get(style) or [])
+            if kind == "line":
+                c.line(*data)
+            elif kind == "arc":
+                cx, cy, r, a0, a1 = data
+                c.arc(cx - r, cy - r, cx + r, cy + r, startAng=a0, extent=a1 - a0)
+        c.showPage()
     c.save()
 
 

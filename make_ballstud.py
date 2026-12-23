@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""ボールスタッドボルト B1099-00 の変更案 2 つを、株式会社カネコの A4 図面書式で 1 枚の PDF に出力する。
+"""ボールスタッドボルト B1099-00 の変更案 4 つを、株式会社カネコの A4 図面書式の PDF (2 ページ) に出力する。
+1 ページ目が案1・案2、2 ページ目が案3・案4。
 
 元の資料: 得意先図面 B1099-00 BALL_STUD_BOLT (SUS304 JIS 引抜丸棒コールド材、脱脂、尺度 2/1)。
 依頼の変更:
@@ -12,6 +13,10 @@
 - 案1の円筒の長さは 8。首の R2 は円筒の端面とテーパに接する形にした。
 - 案2の円筒は球の中心から先端まで (長さ 4.5)。首側の半球と首の形は元図のまま。
 - マイナス溝は幅 1.6 × 深さ 2 (元図に指定がないので決めた値)。
+- 案3・案4: 案1・案2 からマイナス溝をなくし、φ11 と φ10 のつばを二面幅 10 の六角形にした
+  (「φ10 の部分」は座面側のつばと解釈。先端の円筒は変えない)。
+  六角は対角 11.5 の角を残し、両端を 30° 面取り。二面幅の公差は元の小判の 0/-0.1 を引き継いだ。
+  丸棒 φ11 からは作れないので、材料は二面幅 10 の六角引抜棒とした。
 """
 import math
 import os
@@ -28,6 +33,9 @@ C = -18.1                     # 元の球の中心
 RS = 5.0                      # 球の半径 = 円筒の半径
 N, T = 1.6, 2.0               # マイナス溝の幅と深さ
 XC1 = TIP + 8.0               # 案1の円筒の首側の端面
+HS = 10.0                     # 六角の二面幅
+RE = HS / math.sqrt(3)        # 六角の対角の半径
+T30 = math.tan(math.radians(30))
 TAN5 = math.tan(math.radians(5))
 S5, C5 = math.sin(math.radians(5)), math.cos(math.radians(5))
 X0 = 0.0                      # 座面の用紙上の位置
@@ -54,7 +62,30 @@ def arc_pts(cx, cy, r, a0, a1, n=18):
              cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
 
+def chamfer(r):
+    """六角の 30° 面取りが、軸から r の位置で端面から引っ込む量。"""
+    return (r - HS / 2) * T30
+
+
+def hex_part(sh, P, x1, x2):
+    """x1 から x2 の六角部 (対角を上下に向けて、3 面が見える向き)。"""
+    a, h = chamfer(RE), HS / 2
+    for sg in (1, -1):
+        for p, q in (((x1, h), (x1 + a, RE)), ((x1 + a, RE), (x2 - a, RE)), ((x2 - a, RE), (x2, h)),
+                     ((x1 + a, RE / 2), (x2 - a, RE / 2))):
+            sh.line(*P(p[0], sg * p[1]), *P(q[0], sg * q[1]), THICK)
+    us = [-RE / 2 + RE * i / 24 for i in range(25)]
+    faces = [[(u, chamfer(math.hypot(h, u))) for u in us]]                 # 正面の面
+    side = [(h * math.sin(math.radians(60)) + u / 2, chamfer(math.hypot(h, u))) for u in us]
+    faces += [side, [(-y, c) for y, c in side]]                             # 両側の面
+    for pts in faces:
+        for (y1, c1), (y2, c2) in zip(pts, pts[1:]):
+            sh.line(*P(x1 + c1, y1), *P(x1 + c2, y2), THICK)
+            sh.line(*P(x2 - c1, y1), *P(x2 - c2, y2), THICK)
+
+
 def draw_front(sh, Y0, plan):
+    base, hexed = (plan - 1) % 2 + 1, plan >= 3
     def P(x, y):
         return X0 + S * x, Y0 + S * y
 
@@ -68,11 +99,14 @@ def draw_front(sh, Y0, plan):
 
     # ---- 先端側 (案ごとに違う) と首
     hn = N / 2
-    both([(TIP, hn), (TIP, RS)])                      # 先端面
-    both([(TIP, hn), (TIP + T, hn)])                  # 溝の側面
-    face(TIP + T, hn)                                 # 溝の底
+    if hexed:
+        face(TIP, RS)                                     # 先端面
+    else:
+        both([(TIP, hn), (TIP, RS)])                      # 先端面
+        both([(TIP, hn), (TIP + T, hn)])                  # 溝の側面
+        face(TIP + T, hn)                                 # 溝の底
     (fx, fy), (ftx, fty) = fillet(-9.0)               # 座面側の R2
-    if plan == 1:
+    if base == 1:
         (bx, by), (btx, bty) = fillet(XC1 + 2.0)
         both([(TIP, RS), (XC1, RS), (XC1, by)])
         face(XC1, RS)
@@ -93,7 +127,22 @@ def draw_front(sh, Y0, plan):
     both(arc_pts(fx, fy, 2.0, 275, 360))
     both([(-7.0, fy), (-7.0, 5.0)])
 
-    # ---- つば φ11 (小判カットなし)、溝、座面側のつば φ10、ねじ
+    # ---- つば (案1・2 は φ11 と φ10、案3・4 は六角)、溝、ねじ
+    if hexed:
+        hex_part(sh, P, -7.0, -4.5)
+        hex_part(sh, P, -2.0, 0.0)
+        both([(-4.5, 5.0), (-4.5, 4.0)])
+        both(arc_pts(-3.5, 4.0, 1.0, 180, 270))
+        both([(-3.5, 3.0), (-3.0, 3.0)])
+        both(arc_pts(-3.0, 4.0, 1.0, 270, 360))
+        both([(-2.0, 4.0), (-2.0, 5.0)])
+        both([(0.0, 5.0), (0.0, 2.4), (1.0, 2.4), (1.0, 3.0), (6.0, 3.0), (6.5, 2.5)])
+        both([(1.0, 2.46), (6.5, 2.46)], THIN)
+        for x, r in ((-7.0, 5.0), (-4.5, 5.0), (-3.5, 3.0), (-3.0, 3.0), (-2.0, 5.0), (0.0, 5.0),
+                     (1.0, 3.0), (6.0, 3.0), (6.5, 2.5)):
+            face(x, r)
+        sh.line(*P(TIP - 1.0, 0), *P(7.5, 0), THIN, 6)
+        return P
     both(arc_pts(-6.5, 5.0, 0.5, 180, 90))
     both([(-6.5, 5.5), (-5.0, 5.5)])
     both(arc_pts(-5.0, 5.0, 0.5, 90, 0))
@@ -132,19 +181,44 @@ def draw_end(sh, Y0):
     sh.text(x - 1.0, Y0 + S * hn + 3.5, f"{N:g}", FS, ang=90)
 
 
+def draw_end_hex(sh, Y0):
+    """先端側から見た図 (案3・4)。六角と、内側の φ10 (先端の円筒と面取りの円)。"""
+    r, h = S * RE, S * HS / 2
+    pts = [(HX + r * math.cos(math.radians(a)), Y0 + r * math.sin(math.radians(a)))
+           for a in range(30, 391, 60)]
+    for p, q in zip(pts, pts[1:]):
+        sh.line(*p, *q, THICK)
+    sh.circle(HX, Y0, S * RS, THICK)
+    sh.line(HX - h - 3, Y0, HX + h + 3, Y0, THIN, 6)
+    sh.line(HX, Y0 - r - 2, HX, Y0 + r + 2, THIN, 6)
+    # 対角 (左側。参考寸法)
+    vdim(sh, Y0 - r, Y0 + r, HX - h - 5.0, HX - 1.0, HX - 1.0, f"({2 * RE:.1f})", FS)
+    # 二面幅 (下側)
+    y = Y0 - 26.0
+    hdim(sh, HX - h, HX + h, y, Y0 - r / 2, Y0 - r / 2, "", FS)
+    label = f"二面幅{HS:g}"
+    w = text_width(label, FS, 0.5)
+    x = HX - (w + 1.0 + text_width("-0.1", 2.5, 0.5)) / 2
+    sh.text(x, y + 1.0, label, FS)
+    sh.text(x + w + 1.0, y + 3.4, "0", 2.5)
+    sh.text(x + w + 1.0, y + 0.6, "-0.1", 2.5)
+
+
 def dims(sh, P, Y0, plan):
+    base, hexed = (plan - 1) % 2 + 1, plan >= 3
     def h(x1, x2, row, r1, r2, label, outside=False):
         y = Y0 + 20.0 + 5.5 * row
         hdim(sh, P(x1, 0)[0], P(x2, 0)[0], y, P(x1, r1)[1], P(x2, r2)[1], label, FS, outside)
 
     # 上側の長さ寸法
-    h(TIP, TIP + T, 0, RS, N / 2, f"{T:g}")
+    if not hexed:
+        h(TIP, TIP + T, 0, RS, N / 2, f"{T:g}")
     h(-2.0, 0.0, 0, 4.5, 5.0, "2")
     h(0.0, 1.0, 0, 5.0, 3.0, "", outside=True)
     sh.text(P(1.0, 0)[0] + 7.0, Y0 + 20.8, "1", FS)
     h(-4.5, 0.0, 1, 5.0, 5.0, "4.5")
     h(-7.0, 0.0, 2, 5.5, 5.0, "7")
-    if plan == 1:
+    if base == 1:
         h(TIP, XC1, 2, RS, RS, "8")
         top = 3
     else:
@@ -177,16 +251,19 @@ def dims(sh, P, Y0, plan):
 
     xr = P(6.5, 0)[0]
     v(3.0, xr + 9.0, 6.0, "M6")
-    v(5.0, xr + 18.0, 0.0, "φ10")
-    v(5.5, xr + 27.0, -5.0, "φ11")
+    if not hexed:
+        v(5.0, xr + 18.0, 0.0, "φ10")
+        v(5.5, xr + 27.0, -5.0, "φ11")
     leader(sh, *P(0.5, 2.4), P(2.5, 0)[0], Y0 + 10.0, "逃げφ4.8", size=3.0)
 
     # 下側の引出線
     yb = Y0 - 22.0
     leader(sh, *P(-8.0, -3.0), P(-12.0, 0)[0], yb + 2.0, "2×R2", size=FS, side="L")
-    leader(sh, *P(-6.85, -5.35), P(-7.5, 0)[0], yb - 2.0, "3×R0.5", size=FS, side="L")
+    edge = "4×30°面取り" if hexed else "3×R0.5"
+    tx, ty = P(-7.0 + chamfer(5.4), -5.4) if hexed else P(-6.85, -5.35)
+    leader(sh, tx, ty, P(-7.5, 0)[0], yb - (3.2 if hexed else 2.0), edge, size=FS, side="L")
     leader(sh, *P(-3.25, -3.0), P(-1.0, 0)[0], yb, "φ6 (隅 2×R任意)", size=FS, side="R")
-    if plan == 2:
+    if base == 2:
         a = math.radians(298)
         tx, ty = P(C + RS * math.cos(a), RS * math.sin(a))
         ex, ey = P(-19.5, 0)[0], yb
@@ -202,29 +279,34 @@ def dims(sh, P, Y0, plan):
         sh.text(x0 + w + 1.5, ey + 0.6, "-0.1", 2.5)
 
 
-def draw(sh):
-    for plan, Y0 in ((1, 47.0), (2, -25.0)):
+def draw(sh, plans):
+    for plan, Y0 in zip(plans, (47.0, -25.0)):
         P = draw_front(sh, Y0, plan)
-        draw_end(sh, Y0)
+        (draw_end_hex if plan >= 3 else draw_end)(sh, Y0)
         dims(sh, P, Y0, plan)
         sh.text(-137.0, Y0 + 34.0, f"案{plan}", 6.0)
 
+    material = ("6. 材料は二面幅10の六角引抜棒。" if plans[0] >= 3
+                else "6. 材料は JIS 引抜丸棒コールド材。")
     x, y = 62.0, 58.0
     sh.text(x, y, "注記", 3.5)
     for i, s in enumerate(["1. 指示なき寸法は元図 B1099-00 の", "   3D データによる。",
                            "2. 指示なき内角は R0.2 以内とする。", "3. 指示なき稜線は糸面取りとする。",
                            "4. 指示なき公差は JIS B 0405-m", "   (普通公差中級) による。",
-                           "5. 表面粗さは Ra3.2 とする。", "6. 材料は JIS 引抜丸棒コールド材。"]):
+                           "5. 表面粗さは Ra3.2 とする。", material]):
         sh.text(x + 1.0, y - 6.0 - 4.8 * i, s, 3.0)
 
 
 def main(out):
-    sh = Sheet()
-    load_template(sh)
-    fill_title(sh, TITLE)
-    draw(sh)
+    sheets = []
+    for plans in ((1, 2), (3, 4)):
+        sh = Sheet()
+        load_template(sh)
+        fill_title(sh, TITLE)
+        draw(sh, plans)
+        sheets.append(sh)
     path = os.path.join(out, f"{TITLE['品番']}.pdf")
-    render(sh, path, TITLE["品番"])
+    render(sheets, path, TITLE["品番"])
     print(path)
 
 
